@@ -16,3 +16,6 @@ DEBUG_DIR = ROOT / "debug"
 LOGIN_HOSTS = ("clientsso.corelogic.com",)
 # Text only shown in OneHome's nav when logged in.
 LOGGED_IN_MARKER = "My Properties"
+
+# Pipeline stage files (data/<stage>.jsonl). Git-ignored: MLS data stays private.
+DATA_DIR = ROOT / "data"

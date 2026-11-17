@@ -10,6 +10,7 @@ dependencies = [
 [project.scripts]
 login = "agent.sources.onehome_login:main"
 check = "agent.sources.onehome_check:main"
+listings = "agent.sources.onehome_listings:main"
 
 [build-system]
 requires = ["hatchling"]
