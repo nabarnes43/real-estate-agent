@@ -6,13 +6,13 @@ your password. When you're done, press Enter in the terminal and the session
 reader to reuse.
 
 Usage:
-    uv run python -m sources.onehome_login
+    uv run login
 """
 import os
 
 from playwright.sync_api import sync_playwright
 
-from config import AUTH_DIR, ONEHOME_STATE, ONEHOME_URL
+from agent.config import AUTH_DIR, ONEHOME_STATE, ONEHOME_URL
 
 
 def main() -> None:
