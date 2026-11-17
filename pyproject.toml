@@ -1,0 +1,8 @@
+[project]
+name = "real-estate-agent"
+version = "0.1.0"
+description = "Local agent that runs my property-picking checklist"
+requires-python = ">=3.12"
+dependencies = [
+    "playwright==1.65.2",
+]

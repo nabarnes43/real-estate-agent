@@ -1,0 +1,13 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets / session state — never commit
+.auth/
+.env
+
+# Local data (MLS data stays private)
+*.sqlite
+data/
+debug/
