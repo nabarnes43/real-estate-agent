@@ -26,6 +26,7 @@ digest = "agent.stages.digest_stage:main"
 skip = "agent.excluded:main"
 airbnb-comps = "agent.tools.airbnb_comps:main"
 sync-searches = "agent.tools.sync_searches:main"
+afford = "agent.analysis.afford:main"
 
 [build-system]
 requires = ["hatchling"]

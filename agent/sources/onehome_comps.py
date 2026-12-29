@@ -70,11 +70,18 @@ def fetch_sold(size: int, area_name: str = "zones", track=None) -> list[dict]:
     return found
 
 
-def to_row(r: dict) -> dict | None:
+UNITS = {"Duplex": 2, "Triplex": 3, "Quadruplex": 4}
+
+
+def to_row(r: dict, per: str = "sqft") -> dict | None:
+    """One sold listing. `per` = what the price is divided by: "sqft" (houses) or "unit" (2-4 unit buildings: their sold rows
+    carry no square footage or bedrooms, only the subtype, so Duplex = 2, Triplex = 3, Quadruplex = 4; "Other" is skipped).
+    The result is stored as "ppsf" whichever it is; the summary says which."""
     p = r.get("property") or {}
     price = p.get("ClosePrice")
     sqft = p.get("LivingArea") or p.get("LivingAreaTotal") or p.get("BuildingAreaTotal")
-    if not price or not sqft or p.get("StandardStatus") != "Closed":
+    measure = sqft if per == "sqft" else UNITS.get(p.get("PropertySubType"))
+    if not price or not measure or p.get("StandardStatus") != "Closed":
         return None
     # For a closed listing, the last change is the closing (sold) date.
     closed = (p.get("MajorChangeTimestamp") or "")[:10]
@@ -89,7 +96,7 @@ def to_row(r: dict) -> dict | None:
         "list_price": list_price,
         "sqft": sqft,
         "beds": p.get("BedroomsTotal"),
-        "ppsf": price / sqft,
+        "ppsf": price / measure,
         "sale_to_list": price / list_price if list_price else None,
     }
 
@@ -118,7 +125,22 @@ def main() -> None:
 
     raw = fetch_sold(args.size, args.area, track)
     cutoff = (date.today() - timedelta(days=30 * args.months)).isoformat()
-    rows = [x for x in (to_row(r) for r in raw) if x and x["closed"] >= cutoff]
+    per = "sqft" if track.kind == "single_family" else "unit"
+    # Keep every sale ever seen: the portal's sold feed only reaches back about ten months, so the history grows from here.
+    HISTORY = DATA_DIR / f"{track.prefix}comps_history.jsonl"
+    seen = {}
+    if HISTORY.exists():
+        for ln in HISTORY.read_text(encoding="utf-8").splitlines():
+            if ln.strip():
+                x = json.loads(ln)
+                seen[x["id"]] = x
+    new = [x for x in (to_row(r, per) for r in raw) if x]
+    added = sum(x["id"] not in seen for x in new)
+    for x in new:
+        seen[x["id"]] = x
+    HISTORY.write_text(chr(10).join(json.dumps(x) for x in seen.values()) + chr(10), encoding="utf-8")
+    print(f"comps history: {added} new sales saved, {len(seen)} in total ({HISTORY.name})")
+    rows = [dict(x) for x in seen.values() if x["closed"] >= cutoff]
     if args.area == "zones":
         area = load_area()
         tagged = [(x, area.tag(x["lat"], x["lon"])) for x in rows]
@@ -140,6 +162,7 @@ def main() -> None:
     summary = {
         "generated": datetime.now().isoformat(timespec="seconds"),
         "months": args.months,
+        "unit": per,
         "first_sale": min(r["closed"] for r in rows),
         "last_sale": max(r["closed"] for r in rows),
         "overall": stats(rows),

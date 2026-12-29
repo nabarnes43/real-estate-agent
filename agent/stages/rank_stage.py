@@ -42,6 +42,9 @@ def price_vs_area(l: Listing, comps: dict | None) -> dict | None:
         sqft = float(str(sqft).replace(",", "")) if sqft else None
     except ValueError:
         sqft = None
+    unit = (comps or {}).get("unit", "sqft")
+    if unit == "unit":   # 2-4 unit buildings: the sold feed has no square footage, so compare price per unit
+        sqft = l.extra["filter"].get("units") or None
     if not comps or not l.price or not sqft:
         return None
     # Narrowest comp group with enough sales: neighborhood, then ZIP, then everything.
@@ -53,7 +56,7 @@ def price_vs_area(l: Listing, comps: dict | None) -> dict | None:
     ppsf = l.price / sqft
     diff = ppsf / basis["median_ppsf"] - 1
     verdict = "below" if diff < -AT_MARKET_BAND else "above" if diff > AT_MARKET_BAND else "at"
-    return {"ppsf": round(ppsf, 1), "area_ppsf": basis["median_ppsf"], "basis": label,
+    return {"unit": "unit" if unit == "unit" else "sf", "ppsf": round(ppsf, 1), "area_ppsf": basis["median_ppsf"], "basis": label,
             "n": basis["n"], "diff": round(diff, 3), "verdict": verdict}
 
 

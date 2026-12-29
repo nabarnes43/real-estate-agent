@@ -33,6 +33,7 @@ $compsFile = Join-Path $repo "data/comps.json"
 if (-not (Test-Path $compsFile) -or ((Get-Date) - (Get-Item $compsFile).LastWriteTime).TotalDays -gt 7) {
     Log "refreshing area comps"
     uv run comps 2>&1 | Tee-Object -FilePath $log -Append | Out-Null
+    uv run comps --track multi 2>&1 | Tee-Object -FilePath $log -Append | Out-Null
 }
 
 foreach ($t in "single", "multi") {

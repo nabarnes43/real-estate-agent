@@ -44,7 +44,7 @@ def _cells(l) -> dict:
         "cut": _cut(l),
         "sold": _sold(pr),
         "soldtip": _soldtip(pr),
-        "vs": f"{pva['verdict']} {pva['diff']:+.0%} (${pva['ppsf']:,.0f}/sf vs ${pva['area_ppsf']:,.0f}, {pva['basis']}, {pva['n']} sales)" if pva else "-",
+        "vs": f"{pva['verdict']} {pva['diff']:+.0%} (${pva['ppsf']:,.0f}/{pva.get('unit', 'sf')} vs ${pva['area_ppsf']:,.0f}, {pva['basis']}, {pva['n']} sales)" if pva else "-",
     }
     if not ok:
         out["note"] = f"{r['status']}: {r['why']}"
