@@ -183,7 +183,9 @@ def main() -> None:
         print(f"note: no {comps_file.name} yet; run `uv run comps --track {track.name}` for price-vs-area labels."+chr(10))
 
     a = Assumptions()
-    listings = [l for l in read_stage(IN_STAGE) if l.extra["filter"]["passed"]]
+    from agent import excluded
+    passed_on = excluded.load()   # skipped or disliked: no rent lookup spent on them
+    listings = [l for l in read_stage(IN_STAGE) if l.extra["filter"]["passed"] and l.id not in passed_on]
     calls_left = [args.max_rent_calls]
     used_before = rentcast.calls_this_month()
     for l in listings:

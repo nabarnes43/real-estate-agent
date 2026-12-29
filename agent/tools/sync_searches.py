@@ -1,7 +1,9 @@
-"""Keep two saved searches in your OneHome account in step with the zone, for checking listings by hand.
+"""Keep three saved searches in your OneHome account in step with the zone, for checking listings by hand.
 
   "Zone - Houses (auto)"        single-family houses inside the zone, under the house price cap
   "Zone - Multifamily (auto)"   2-4 unit buildings inside the same zone, under the multifamily cap
+  "Zone - West (auto)"          houses in Southwest and Northwest Atlanta (the west-side watch list), same house price cap;
+                                the portal outlines the box the daily job asks for, a little wider than the exact area
 
 They use exactly what the daily job asks OneHome for (agent/tracks.py `search_query`, the outline from
 agent/areas.txt), so what you see in the portal is what the pipeline sees. When the zone or a price rule
@@ -10,7 +12,7 @@ deleted; one that already matches is left alone. Your own saved searches are nev
 in "(auto)"). The portal cannot edit a saved search, so "update" means save new, then delete old.
 
 Usage:
-    uv run sync-searches            # make the two saved searches match the zone
+    uv run sync-searches            # make the saved searches match the zone
     uv run sync-searches --dry-run  # say what would change
 """
 from __future__ import annotations
@@ -21,11 +23,11 @@ import json
 from playwright.sync_api import sync_playwright
 
 from agent import tracks
-from agent.areas import load_area
+from agent.areas import WEST_BOX, load_area
 from agent.config import ONEHOME_STATE, ONEHOME_URL
 
 API = "https://services.onehome.com/api/savedSearch"
-WANTED = {"single": "Zone - Houses (auto)", "multi": "Zone - Multifamily (auto)"}
+WANTED = {"single": "Zone - Houses (auto)", "multi": "Zone - Multifamily (auto)", "west": "Zone - West (auto)"}
 READ_OPS = {"GetListings", "GetPins", "GetSavedSearches", "GetAuthToken", "featureFlags", "GetAlerts",
             "GetMlsLayers", "GetOneHomeUser", "ConsumerSentimentListingIds"}
 
@@ -96,7 +98,8 @@ def main() -> None:
     args = ap.parse_args()
 
     polygon = load_area().onehome_polygon()
-    goal = {name: wanted_search(name, polygon) for name in WANTED}
+    west_polygon = [{"latitude": a, "longitude": b} for a, b in WEST_BOX]
+    goal = {name: wanted_search(name, west_polygon if name == "west" else polygon) for name in WANTED}
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)

@@ -170,6 +170,9 @@ def explain(rows=None) -> list[str]:
         f"Only strangers' rent has vacancy taken off ({vac}% = the share of the year a rented unit sits empty); your roommate does not. "
         f"vs your rent now = your ${pr.current_housing or 0:,.0f} share of today's rent minus You pay/mo; positive = cheaper than today. "
         f"Utilities, internet and pet fees are left out on both sides.",
+        "Property tax is charged in full: no homestead exemption is modeled. You get none in the first tax year (you must own and live in the house on "
+        "January 1 and apply by April 1). From year 2 a Fulton County Atlanta house would pay about $1,175 a year (about $98/mo) less "
+        "(Fulton County Board of Assessors 2026 guide: $30,000 off assessed value for county, city and city-school tax, at about 39.4 mills). DeKalb's amount is not looked up.",
         "Crime = police reports within half a mile of the house in the last 12 months (Atlanta Police open data, City of Atlanta only), "
         "with the multiple of a typical half-mile circle anywhere in the city in brackets. Reports, not convictions: a rough comparison.",
     ]

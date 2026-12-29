@@ -44,6 +44,7 @@ foreach ($t in "single", "multi", "west") {
     uv run filter --track $t 2>&1 | Tee-Object -FilePath $log -Append | Out-Null
     uv run rank --track $t --max-rent-calls $RentCastCallsPerTrack 2>&1 | Tee-Object -FilePath $log -Append | Out-Null
 }
+    uv run sentiment 2>&1 | Tee-Object -FilePath $log -Append | Out-Null   # houses you clicked Dislike on in OneHome drop out of the pages and emails
     uv run oh-estimate --limit 60 2>&1 | Tee-Object -FilePath $log -Append | Out-Null   # OneHome's own monthly estimate, shown next to ours; only new or re-priced listings are opened
     uv run sync-searches 2>&1 | Tee-Object -FilePath $log -Append | Out-Null   # keeps the two hand-check saved searches in step with the zone; never blocks the run
 }
