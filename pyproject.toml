@@ -22,11 +22,13 @@ rank = "agent.stages.rank_stage:main"
 areas = "agent.areas:main"
 rules = "agent.rules:main"
 report = "agent.stages.report_stage:main"
+oh-estimate = "agent.sources.onehome_estimate:main"
 digest = "agent.stages.digest_stage:main"
 skip = "agent.excluded:main"
 airbnb-comps = "agent.tools.airbnb_comps:main"
 sync-searches = "agent.tools.sync_searches:main"
 afford = "agent.analysis.afford:main"
+archive = "agent.archive:main"
 
 [build-system]
 requires = ["hatchling"]

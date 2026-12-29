@@ -32,7 +32,11 @@ MIN_ZIP_SAMPLE = 5  # fewer sold comps than this in a neighborhood or ZIP: fall 
 def fetch_sold(size: int, area_name: str = "zones", track=None) -> list[dict]:
     track = track or tracks.current()
     found: list[dict] = []
-    polygon = load_area().onehome_polygon() if area_name == "zones" else None
+    if track.region == "west":   # the west-side comparison area
+        from agent.areas import WEST_BOX
+        polygon = [{"latitude": a, "longitude": b} for a, b in WEST_BOX]
+    else:
+        polygon = load_area().onehome_polygon() if area_name == "zones" else None
     page_size = min(100, size)
     handler, state = search_router(polygon=polygon, size=page_size, query=tracks.sold_query(track))
 
@@ -98,6 +102,7 @@ def to_row(r: dict, per: str = "sqft") -> dict | None:
         "beds": p.get("BedroomsTotal"),
         "ppsf": price / measure,
         "sale_to_list": price / list_price if list_price else None,
+        "p": {k: v for k, v in p.items() if v not in (None, "")},   # everything the feed gave for the sale, kept for later
     }
 
 
@@ -142,7 +147,11 @@ def main() -> None:
     print(f"comps history: {added} new sales saved, {len(seen)} in total ({HISTORY.name})")
     rows = [dict(x) for x in seen.values() if x["closed"] >= cutoff]
     if args.area == "zones":
-        area = load_area()
+        if track.region == "west":
+            from agent.areas import WestArea
+            area = WestArea()
+        else:
+            area = load_area()
         tagged = [(x, area.tag(x["lat"], x["lon"])) for x in rows]
         rows = [x for x, t in tagged if t]
         for x, t in tagged:

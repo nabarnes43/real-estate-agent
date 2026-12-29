@@ -548,11 +548,13 @@ def write_map(area: Area, refresh_landmarks: bool = False, pins: list[dict] | No
         svg.append(f'<path class="city" fill-rule="evenodd" d="{path(shape)}"/>')
 
     # your zones in colour, only east of the edge road (I-85) when there is one
-    prof = _edge_profile(area.west_edge) if area.west_edge else None
+    prof = getattr(area, "edge_prof", None) or (_edge_profile(area.west_edge) if area.west_edge else None)
+    west_side = getattr(area, "edge_side", "east") == "west"   # the west-side area lies WEST of its edge road; yours lies east of I-85
     if prof:
         edge = [(lat_hi - (lat_hi - lat_lo) * i / 80, 0.0) for i in range(81)]
         edge = [(la, edge_lon(prof, la)) for la, _ in edge]
-        east = edge + [(lat_lo, lon_hi + 0.05), (lat_hi, lon_hi + 0.05)]
+        far = lon_lo - 0.05 if west_side else lon_hi + 0.05
+        east = edge + [(lat_lo, far), (lat_hi, far)]
         svg.append(f'<clipPath id="eastclip"><path d="{path([[east]])}"/></clipPath><g clip-path="url(#eastclip)">')
     cut = []
     for zi, (zone, hoods) in enumerate(area.zones.items()):
@@ -560,7 +562,7 @@ def write_map(area: Area, refresh_landmarks: bool = False, pins: list[dict] | No
             svg.append(f'<path class="hood" fill-rule="evenodd" style="fill:var(--z{zi});stroke:var(--z{zi})" d="{path(shape)}">'
                        f'<title>{escape(name)} ({escape(zone)})</title></path>')
             cen = _centroid(max((poly[0] for poly in shape), key=len))
-            if prof and not east_of(prof, *cen):
+            if prof and east_of(prof, *cen) == west_side:
                 cut.append(name)
             else:
                 x, y = xy(*cen)
@@ -573,7 +575,7 @@ def write_map(area: Area, refresh_landmarks: bool = False, pins: list[dict] | No
         edge_d = "M" + " L".join(f"{x},{y}" for x, y in (xy(la, lo) for la, lo in edge))
         svg.append(f'<path d="{edge_d}" style="fill:none;stroke:var(--fg);stroke-width:2.6;stroke-dasharray:8 5"/>')
         legend.insert(0, f'<div class="zone"><h2>Edge of the search</h2><p>The dashed black line is {escape(area.west_edge)}: '
-                         'nothing west of it is searched. The dashed grey outline is the shape sent to OneHome.</p></div>')
+                         f'nothing {"east" if west_side else "west"} of it is searched. The dashed grey outline is the shape sent to OneHome.</p></div>')
     hull_d = "M" + " L".join(f"{x},{y}" for x, y in (xy(la, lo) for la, lo in area.hull())) + "Z"
     svg.append(f'<path class="outline" d="{hull_d}"/>')
 
@@ -627,7 +629,9 @@ def write_map(area: Area, refresh_landmarks: bool = False, pins: list[dict] | No
              f'<text x="{x}" y="{y + 3.5}"{" style=font-size:8px" if len(str(pin["n"])) > 2 else ""}>{pin["n"]}</text></g>')
         svg.append(f'<a href="{escape(pin["url"])}" target="_blank">{g}</a>' if pin.get("url") else g)
     if pins:
-        legend.insert(0, '<div class="zone"><h2>Ranked listings</h2><p>Numbers are the rank in the table. A dashed ring and an "o" (o1, o2...) mean outside your zone, ranked separately. '
+        outside = any("out" in str(p.get("tier", "")) for p in pins)
+        ring_note = 'A dashed ring and an "o" (o1, o2...) mean outside your zone, ranked separately. ' if outside else ""
+        legend.insert(0, '<div class="zone"><h2>Ranked listings</h2><p>Numbers are the rank in the table. ' + ring_note +
                          '<b style="color:var(--good)">Green</b> meets your target now; <b style="color:var(--warn)">amber</b> would at a lower price or higher rent; '
                          '<b style="color:var(--muted)">grey</b> is further off. Hover for price and IRR; click opens the listing (needs your OneHome login).'
                          + (f' {off_map} listing(s) fall outside this map.' if off_map else "") + '</p></div>')
@@ -820,3 +824,31 @@ class WestArea:
             return None
         zone = "Northwest" if lat > self._i20_lat(lon) else "Southwest"
         return {"selected": True, "zone": zone, "neighborhood": pl["neighborhood"]}
+
+
+class WestMapArea:
+    """The west side (SW and NW Atlanta) in the shape write_map wants: zones -> neighborhoods -> shapes, an outline, and the
+    I-85 / I-75 edge it lies WEST of. A neighborhood is drawn if any sampled point of its outline is inside the west area."""
+    edge_side = "west"
+    west_edge = "I-85 / I-75"
+
+    def __init__(self):
+        self.west = WestArea()
+        self.edge_prof = self.west.edge
+        self.others = self.base = None
+        self.zones = {"Northwest": {}, "Southwest": {}}
+        for name, shape in self.west.limits.hoods.items():
+            if name in NOT_ATLANTA:
+                continue
+            ring = max((poly[0] for poly in shape), key=len)
+            sample = [ring[i] for i in range(0, len(ring), max(1, len(ring) // 12))] + [_centroid(ring)]
+            hits = [t for t in (self.west.tag(la, lo) for la, lo in sample) if t]
+            if hits:
+                zone = max(("Northwest", "Southwest"), key=lambda z: sum(1 for t in hits if t["zone"] == z))
+                self.zones[zone][name] = shape
+
+    def hull(self):
+        return self.west.hull
+
+    def tag(self, lat, lon):
+        return self.west.tag(lat, lon)

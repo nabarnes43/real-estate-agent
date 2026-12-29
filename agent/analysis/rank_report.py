@@ -200,10 +200,11 @@ CSS = """
 :root[data-theme="dark"]{--bg:#14181f;--card:#1b212b;--fg:#e6e9ef;--mute:#98a1b2;--line:#2c3441;--accent:#7fb6e3;--good:#5cc489;--bad:#f07f76;--warn:#e2b84f;--hl:#1c2e25;color-scheme:dark}
 body{background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 h1{font-size:20px;margin:0 0 4px}.sub{color:var(--mute);margin:0 0 14px}
-.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.wrap{overflow:auto;max-height:calc(100vh - 210px);min-height:320px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 table{border-collapse:collapse;width:100%;min-width:1500px}
 th,td{padding:7px 9px;text-align:right;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}
-th{position:sticky;top:0;background:var(--card);font-size:12px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--line)}
+th{position:sticky;top:0;z-index:2;background:var(--card);font-size:12px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--line)}
+th.sk,td.sk{position:sticky;box-shadow:1px 0 0 var(--line)}th.sk{z-index:4}td.sk{z-index:1;background:var(--card)}tr.hit td.sk{background:var(--hl)}
 td.l,th.l{text-align:left}td.wrapc{white-space:normal;min-width:220px}
 tr.hit td{background:var(--hl)}a{color:var(--accent);font-weight:600;text-decoration:none}a:hover{text-decoration:underline}
 .mute{color:var(--mute);font-size:12px}.good{color:var(--good)}.bad{color:var(--bad)}.warn{color:var(--warn)}
@@ -226,6 +227,7 @@ var h=location.hash.slice(1);show(views.some(function(v){return v.id===h})?h:vie
 var t=v.querySelector('table.tbl');if(!t)return;var tb=t.tBodies[0],cnt=v.querySelector('.count'),cur='';
 function count(){var n=0;[].forEach.call(tb.rows,function(r){var ok=!cur||r.dataset.track===cur;r.hidden=!ok;if(ok)n++});if(cnt)cnt.textContent=n+' listings'}
 [].forEach.call(v.querySelectorAll('.tools button'),function(b){b.onclick=function(){cur=b.dataset.t;count()}});
+var left=0;[].forEach.call(t.tHead.rows[0].cells,function(hd,i){if(hd.classList.contains('sk')){[].forEach.call(t.rows,function(r){if(r.cells[i]&&r.cells[i].classList.contains('sk'))r.cells[i].style.left=left+'px'});left+=hd.offsetWidth}});
 var dir={};[].forEach.call(t.tHead.rows[0].cells,function(hd,i){hd.style.cursor='pointer';hd.title='Click to sort';hd.onclick=function(){
 dir[i]=!dir[i];var rows=[].slice.call(tb.rows);var num=function(x){var m=x.replace(/[$,+]/g,'').match(/-?[0-9]+([.][0-9]+)?/);return m?parseFloat(m[0]):(/never/.test(x)?1e9:null)};
 rows.sort(function(a,b){var x=a.cells[i].textContent.trim(),y=b.cells[i].textContent.trim(),nx=num(x),ny=num(y),c;
@@ -233,16 +235,27 @@ if(nx!==null&&ny!==null)c=nx-ny;else c=x.localeCompare(y);return dir[i]?c:-c});r
 </script>"""
 
 
+# Column order: the decision columns first (what it costs you, what it earns), then the property facts, then the detail.
+ORDER = ["Track", "First tracked", "#", "Address", "Price", "IRR", "You pay/mo (with roommate)", "vs your rent now", "House cost/mo (alone)", "OneHome estimate/mo", "Rent", "B/E yr",
+         "Bd / Ba / Sqft", "Units", "Built", "Days listed", "Price cut", "Last sale (county)", "vs area",
+         "Rent range", "Yr1 CF", "vs whole apartment", "B/E CF", "Home from Ponce City Market (5 PM drive)", "MARTA (drive)", "Crime (0.5 mi, 12 mo)", "Cash in", "Tax", "Ins", "Works at", "Flags"]
+LEFT = {"Address", "vs area", "Works at", "Flags", "Bd / Ba / Sqft", "Rent range", "Units", "Track", "First tracked", "Price cut", "Last sale (county)", "Crime (0.5 mi, 12 mo)",
+        "Home from Ponce City Market (5 PM drive)", "MARTA (drive)"}
+STICKY = {"#", "Address"}   # stay put while you scroll sideways, like frozen panes in Excel
+
+
 def _table(rows, meta: list[dict] | None, prefix: str = "") -> str:
-    """One ranking as a table. `meta` (a dict per row: track, first) adds the Track and First tracked columns."""
-    th = (["Track", "First tracked"] if meta else []) + ["#", "Address", "Price", "Units", "Bd / Ba / Sqft", "Built", "Days listed", "Price cut", "Last sale (county)", "vs area", "Rent", "Rent range", "IRR", "Yr1 CF",
-          "House cost/mo (alone)", "vs whole apartment", "You pay/mo (with roommate)", "vs your rent now", "B/E yr", "B/E CF", "Home from Ponce City Market (5 PM drive)", "MARTA (drive)", "Crime (0.5 mi, 12 mo)", "Cash in", "Tax", "Ins", "Works at", "Flags"]
-    left = {"Address", "vs area", "Works at", "Flags", "Bd / Ba / Sqft", "Rent range", "Units", "Track", "First tracked", "Price cut", "Last sale (county)", "Crime (0.5 mi, 12 mo)"}
-    head = "".join(f'<th class="{"l" if h in left else ""}">{escape(h)}</th>' for h in th)
+    """One ranking as a table. `meta` (a dict per row: track, first) adds the Track and First tracked columns.
+    The header row and the # / Address columns are frozen while you scroll (the .wrap box scrolls both ways)."""
+    th = [h for h in ORDER if meta or h not in ("Track", "First tracked")]
+    from agent.sources import onehome_estimate
+    oh = onehome_estimate.load()
+    oh_tip = "OneHome's own estimate: " + ", ".join(f"{k} {v}" for k, v in (oh.get("_assumptions") or {}).items() if k) + " (down payment, rate); the seller's tax bill; no PMI, no upkeep. Ours uses your terms, so it runs higher."
+    cls = lambda h, extra="": " ".join(x for x in (("l" if h in LEFT else ""), ("sk" if h in STICKY else ""), extra) if x)
+    head = "".join(f'<th class="{cls(h)}">{escape(h)}</th>' for h in th)
     body = []
     for i, l in enumerate(rows, 1):
         m = meta[i - 1] if meta else None
-        lead = (f'<td class="l">{escape(m["track"])}</td><td class="l">{escape(m["first"])}</td>' if m else "")
         tr = f' data-track="{escape(m["track"])}"' if m else ""
         c = _cells(l)
         flags, sigs = _flags(l)
@@ -250,28 +263,46 @@ def _table(rows, meta: list[dict] | None, prefix: str = "") -> str:
         url = link(l)
         addr = (f'<a href="{escape(url)}" target="_blank" rel="noopener">{escape(c["addr"])}</a>' if url else escape(c["addr"])) \
             + f'<br><span class="mute">{escape(c["hood"])}</span>'
-        if "note" in c:
-            body.append(f'<tr{tr}>{lead}<td>-</td><td class="l wrapc">{addr}</td><td>{c["price"]}</td><td class="l">{escape(c["units"])}</td><td class="l">{escape(c["bbs"])}</td>'
-                        f'<td>{c["yb"]}</td><td>{c["dom"]}</td><td class="l">{escape(c["cut"])}</td><td class="l">{escape(c["sold"])}</td><td class="l wrapc">{escape(c["vs"])}</td>'
-                        f'<td colspan="17" class="l mute">{escape(c["note"])}</td><td class="l wrapc">{fl}</td></tr>')
+        x = {"Track": escape(m["track"]) if m else "", "First tracked": escape(m["first"]) if m else "", "#": f"{prefix}{i}", "Address": addr, "Price": c["price"],
+             "Units": escape(c["units"]), "Bd / Ba / Sqft": escape(c["bbs"]), "Built": c["yb"], "Days listed": _dom_cell(l, c), "Price cut": escape(c["cut"]),
+             "Last sale (county)": escape(c["sold"]), "vs area": escape(c["vs"]), "Works at": escape(c.get("works", "")), "Flags": fl}
+        extra = {"Address": "wrapc", "vs area": "wrapc", "Works at": "wrapc", "Flags": "wrapc"}
+        attrs = {"Last sale (county)": f' title="{escape(c["soldtip"])}"' if "soldtip" in c else ""}
+        if "note" in c:   # not analyzed: the facts, then one note across the money columns
+            money = [h for h in th if h in ORDER[5:12]]
+            rest = [h for h in th if h in ORDER[19:29]]
+            cells = []
+            for h in th:
+                if h in money:
+                    if h == money[0]:
+                        cells.append(f'<td colspan="{len(money)}" class="l mute wrapc">{escape(c["note"])}</td>')
+                elif h in rest:
+                    if h == rest[0]:
+                        cells.append(f'<td colspan="{len(rest)}"></td>')
+                else:
+                    cells.append(f'<td class="{cls(h, extra.get(h, ""))}"{attrs.get(h, "")}>{x[h] if h != "#" else "-"}</td>')
+            body.append(f'<tr{tr}>{"".join(cells)}</tr>')
             continue
         r = l.extra["rank"]
         irr_cls = "good" if r["irr"] is not None and r["irr"] > analyze.TARGET_IRR else ""
         cf_cls = lambda v: "good" if v is not None and v > 0 else "bad" if v is not None and v < 0 else ""
         sign = lambda v: "good" if v.startswith("+") else "bad" if v.startswith("-") else ""
-        body.append(
-            f'<tr{tr} class="{"hit" if r["meets_target"] else ""}">{lead}<td>{prefix}{i}</td><td class="l wrapc">{addr}</td><td>{c["price"]}</td>'
-            f'<td class="l">{escape(c["units"])}</td><td class="l">{escape(c["bbs"])}</td><td>{c["yb"]}</td><td>{_dom_cell(l, c)}</td><td class="l {"good" if c["cut"] != "-" else ""}">{escape(c["cut"])}</td><td class="l" title="{escape(c["soldtip"])}">{escape(c["sold"])}</td><td class="l wrapc">{escape(c["vs"])}</td>'
-            f'<td>{c["rent"]}</td><td class="l">{escape(c["range"])}</td><td class="irr {irr_cls}">{c["irr"]}</td>'
-            f'<td class="{cf_cls(r["year1_cash_flow"])}">{c["cf1"]}</td><td>{c["full"]}</td><td class="{sign(c["vsapt"])}">{c["vsapt"]}</td>'
-            f'<td title="{escape(c["tip"])}">{c["mine"]}</td><td class="{sign(c["vsnow"])}">{c["vsnow"]}</td><td>{c["be"]}</td>'
-            f'<td class="{cf_cls(r.get("breakeven_cash_flow"))}">{c["becf"]}</td><td class="l">{escape(c["pcm"])}</td><td class="l">{escape(c["marta"])}</td><td class="l">{escape(c["crime"])}</td><td>{c["cash"]}</td><td>{c["tax"]}</td><td>{c["ins"]}</td>'
-            f'<td class="l wrapc">{escape(c["works"])}</td><td class="l wrapc">{fl}</td></tr>')
+        x.update({"Rent": c["rent"], "Rent range": escape(c["range"]), "IRR": c["irr"], "Yr1 CF": c["cf1"], "House cost/mo (alone)": c["full"], "vs whole apartment": c["vsapt"], "OneHome estimate/mo": (f"${oh[l.id]['est']:,}" if l.id in oh and oh[l.id].get("price") == l.price else "-"),
+                  "You pay/mo (with roommate)": c["mine"], "vs your rent now": c["vsnow"], "B/E yr": c["be"], "B/E CF": c["becf"],
+                  "Home from Ponce City Market (5 PM drive)": escape(c["pcm"]), "MARTA (drive)": escape(c["marta"]), "Crime (0.5 mi, 12 mo)": escape(c["crime"]),
+                  "Cash in": c["cash"], "Tax": c["tax"], "Ins": c["ins"]})
+        extra.update({"Price cut": "good" if c["cut"] != "-" else "", "IRR": f"irr {irr_cls}".strip(), "Yr1 CF": cf_cls(r["year1_cash_flow"]), "vs whole apartment": sign(c["vsapt"]),
+                      "vs your rent now": sign(c["vsnow"]), "B/E CF": cf_cls(r.get("breakeven_cash_flow"))})
+        attrs["You pay/mo (with roommate)"] = f' title="{escape(c["tip"])}"'
+        attrs["OneHome estimate/mo"] = f' title="{escape(oh_tip)}"'
+        cells = "".join(f'<td class="{cls(h, extra.get(h, ""))}"{attrs.get(h, "")}>{x[h]}</td>' for h in th)
+        body.append(f'<tr{tr} class="{"hit" if r["meets_target"] else ""}">{cells}</tr>')
     return f'<div class="wrap"><table class="tbl"><thead><tr>{head}</tr></thead><tbody>{"".join(body)}</tbody></table></div>'
 
 
 def html(rows, notes: list[str], meta: list[dict] | None = None, gone: list[dict] | None = None,
-         map_block: tuple[str, str] | None = None, groups: list[dict] | None = None) -> str:
+         map_block: tuple[str, str] | None = None, groups: list[dict] | None = None,
+         title: str = "Ranked Listings", heading: str = "Ranked listings", built: str | None = None) -> str:
     """The page. `groups` = separate rankings, each {id, title, rows, meta, prefix, blurb}, shown as tabs (plus a Map tab when
     `map_block` is given); without it, one table of `rows`. `gone` = tracked listings no longer on the market."""
     groups = groups or [{"id": "all", "title": "Listings", "rows": rows, "meta": meta, "prefix": "", "blurb": ""}]
@@ -295,7 +326,8 @@ def html(rows, notes: list[str], meta: list[dict] | None = None, gone: list[dict
         note_html += ("<p><b>No longer listed</b> (sold, pulled, or dropped out of the search): "
                       + escape("; ".join(f"{g['street']} (${g['price']:,.0f}, last seen {g['last_seen']})" for g in gone)) + "</p>")
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<title>Ranked Listings</title><style>{CSS}{mcss}</style>{FONT}</head><body>'
-            f'<h1>Ranked listings</h1><p class="sub">Ranked by IRR; earlier break-even breaks ties. Green rows meet your target. Listing links need your OneHome login.</p>'
+            f'<title>{escape(title)}</title><style>{CSS}{mcss}</style>{FONT}</head><body>'
+            f'<h1>{escape(heading)}</h1><p class="sub">Ranked by IRR; earlier break-even breaks ties. Green rows meet your target. Listing links need your OneHome login.'
+            + (f' Built {escape(built)}.' if built else "") + '</p>'
             f'{tab_html}{"".join(views)}'
             f'<div class="notes">{note_html}<p>! = red flag to check &nbsp; + = possible upside</p></div>{SCRIPT}</body></html>')

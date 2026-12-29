@@ -34,32 +34,44 @@ if (-not (Test-Path $compsFile) -or ((Get-Date) - (Get-Item $compsFile).LastWrit
     Log "refreshing area comps"
     uv run comps 2>&1 | Tee-Object -FilePath $log -Append | Out-Null
     uv run comps --track multi 2>&1 | Tee-Object -FilePath $log -Append | Out-Null
+    uv run comps --track west 2>&1 | Tee-Object -FilePath $log -Append | Out-Null
 }
 
-foreach ($t in "single", "multi") {
+foreach ($t in "single", "multi", "west") {
     Log "track $t"
     uv run listings --track $t --limit 800 2>&1 | Tee-Object -FilePath $log -Append | Out-Null
     uv run details --track $t --limit 300 2>&1 | Tee-Object -FilePath $log -Append | Out-Null
     uv run filter --track $t 2>&1 | Tee-Object -FilePath $log -Append | Out-Null
     uv run rank --track $t --max-rent-calls $RentCastCallsPerTrack 2>&1 | Tee-Object -FilePath $log -Append | Out-Null
 }
+    uv run oh-estimate --limit 60 2>&1 | Tee-Object -FilePath $log -Append | Out-Null   # OneHome's own monthly estimate, shown next to ours; only new or re-priced listings are opened
     uv run sync-searches 2>&1 | Tee-Object -FilePath $log -Append | Out-Null   # keeps the two hand-check saved searches in step with the zone; never blocks the run
 }
 uv run report 2>&1 | Tee-Object -FilePath $log -Append | Out-Null
-$verdict = (uv run digest $(if ($Force) { "--force" }) 2>&1 | Out-String).Trim()
-Log $verdict
-if ($NoEmail -or $verdict -notmatch "SEND") { Log "done (no email)"; exit 0 }
-
-$subject = Get-Content (Join-Path $repo "data\digest.txt") -Raw
-$pageFile = (Join-Path $repo "data/all.html").Replace([char]92, [char]47)
-$pageHash = (Get-FileHash $pageFile -Algorithm SHA256).Hash.ToLower()
-$pageName = "houses-$(Get-Date -Format yyyy-MM-dd).html"
-$prompt = @"
+uv run report --west 2>&1 | Tee-Object -FilePath $log -Append | Out-Null   # the separate west-side watch list (SW + NW Atlanta)
+uv run archive 2>&1 | Tee-Object -FilePath $log -Append | Out-Null   # a dated, compressed copy of every stage file: nothing is lost when the files are overwritten
+# Two emails with the same template: the east-side zone, then the west side (SW + NW Atlanta). Each has its own tracker and attachment.
+function Send-Digest($side) {
+    $west = ($side -eq "west")
+    $stem = if ($west) { "west_digest" } else { "digest" }
+    $verdict = (uv run digest $(if ($west) { "--west" }) $(if ($Force) { "--force" }) 2>&1 | Out-String).Trim()
+    Log "$side $verdict"
+    if ($NoEmail -or $verdict -notmatch "SEND") { Log "$side done (no email)"; return }
+    $subject = (Get-Content (Join-Path $repo "data/$stem.txt") -Raw).Trim()
+    $page = if ($west) { "data/west_all.html" } else { "data/all.html" }
+    $pageFile = (Join-Path $repo $page).Replace([char]92, [char]47)
+    $pageHash = (Get-FileHash $pageFile -Algorithm SHA256).Hash.ToLower()
+    $namePrefix = if ($west) { "west-side-" } else { "houses-" }
+    $pageName = $namePrefix + (Get-Date -Format yyyy-MM-dd) + ".html"
+    $prompt = @"
 Reply with one line.
-Read data/digest.html in $repo. Send it with the Gmail send_message tool to $Email as an HTML email (htmlBody, not plain text). Subject exactly: $subject
+Read data/$stem.html in $repo. Send it with the Gmail send_message tool to $Email as an HTML email (htmlBody, not plain text). Subject exactly: $subject
 Attach the full ranking page so it opens in Chrome: attachments = one item with filename "$pageName", mimeType "text/html", and content set to the file reference sha256:${pageHash}:${pageFile} (the app fills in the file's content; do not type base64).
 End your reply with the single word SENT only if the email was sent with the attachment.
 "@
-$out = Send-Claude $prompt "mcp__claude_ai_Gmail__send_message Read"
-if ($out -match "SENT") { uv run digest --mark-sent 2>&1 | Tee-Object -FilePath $log -Append | Out-Null; Log "emailed, marked sent" }
-else { Log "email NOT confirmed; listings stay new for the next run" }
+    $out = Send-Claude $prompt "mcp__claude_ai_Gmail__send_message Read"
+    if ($out -match "SENT") { uv run digest $(if ($west) { "--west" }) --mark-sent 2>&1 | Tee-Object -FilePath $log -Append | Out-Null; Log "$side emailed, marked sent" }
+    else { Log "$side email NOT confirmed; listings stay new for the next run" }
+}
+Send-Digest "east"
+Send-Digest "west"
