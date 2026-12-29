@@ -1,16 +1,17 @@
 """Sold comps: what similar houses in your search area actually sold for.
 
-Uses the same search your portal runs on load (your default saved search: same
-filters) but with the listing type switched to SOLD and the area swapped for your
-neighborhood list (agent/areas.txt): every sale inside the search outline is kept and
-tagged with its neighborhood and whether that one is on your list. One request per 100 sales, with a pause between, as the page itself would.
+The search is written out in agent/tracks.py (`sold_query`: sold, Georgia, the track's property type;
+nothing is inherited from a saved search) over the zone outline from agent/areas.txt: every sale inside
+it is kept and tagged with its neighborhood. One request per 100 sales, with a pause between, as the page itself would.
+Houses (`--track single`) and 2-4 unit buildings (`--track multi`) get separate comps.
 
-Output:
+Output (multi_ prefix for the multifamily track):
     data/comps_sold.jsonl   one row per sold listing
     data/comps.json         $/sqft and sale-to-list ratio, by neighborhood, ZIP and overall
 
 Usage:
-    uv run comps                 # last 12 months, up to 3,000 sold listings
+    uv run comps                 # houses, last 12 months, up to 3,000 sold listings
+    uv run comps --track multi   # 2-4 unit buildings
     uv run comps --months 6 --size 50
 """
 import argparse
@@ -21,19 +22,19 @@ from datetime import date, datetime, timedelta
 from playwright.sync_api import sync_playwright
 
 from agent.areas import load_area
+from agent import tracks
 from agent.config import DATA_DIR, ONEHOME_STATE, ONEHOME_URL
 from agent.sources.onehome_query import more_pages, search_router
 
-COMPS_JSON = DATA_DIR / "comps.json"
-COMPS_ROWS = DATA_DIR / "comps_sold.jsonl"
 MIN_ZIP_SAMPLE = 5  # fewer sold comps than this in a neighborhood or ZIP: fall back to the next wider one
 
 
-def fetch_sold(size: int, area_name: str = "zones") -> list[dict]:
+def fetch_sold(size: int, area_name: str = "zones", track=None) -> list[dict]:
+    track = track or tracks.current()
     found: list[dict] = []
     polygon = load_area().onehome_polygon() if area_name == "zones" else None
     page_size = min(100, size)
-    handler, state = search_router(polygon=polygon, listing_type=["SOLD"], size=page_size)
+    handler, state = search_router(polygon=polygon, size=page_size, query=tracks.sold_query(track))
 
     def on_response(resp):
         if found or "graphql" not in resp.url:
@@ -62,6 +63,8 @@ def fetch_sold(size: int, area_name: str = "zones") -> list[dict]:
         if found and size > len(found) and len(found) >= page_size:
             found.extend(more_pages(context, state, size - len(found), page_size, wait=page.wait_for_timeout))
         browser.close()
+    if track.subtypes:   # houses: keep single-family only (the portal's "House" type also holds other subtypes)
+        found = [r for r in found if (r.get("property") or {}).get("PropertySubType") in track.subtypes]
     if not found:
         raise SystemExit("No sold listings came back. Run `uv run check`; the session may have expired.")
     return found
@@ -107,9 +110,13 @@ def main() -> None:
     ap.add_argument("--size", type=int, default=3000, help="max sold listings to request (default 3000)")
     ap.add_argument("--area", choices=("zones", "saved"), default="zones",
                     help="zones = your neighborhood list (default); saved = the saved search's own area")
+    tracks.add_arg(ap)
     args = ap.parse_args()
+    track = tracks.select(args.track)
+    COMPS_JSON = DATA_DIR / f"{track.prefix}comps.json"
+    COMPS_ROWS = DATA_DIR / f"{track.prefix}comps_sold.jsonl"
 
-    raw = fetch_sold(args.size, args.area)
+    raw = fetch_sold(args.size, args.area, track)
     cutoff = (date.today() - timedelta(days=30 * args.months)).isoformat()
     rows = [x for x in (to_row(r) for r in raw) if x and x["closed"] >= cutoff]
     if args.area == "zones":
@@ -163,7 +170,7 @@ def main() -> None:
     for z, s in summary["by_zip"].items():
         print(f"{z:<24}{s['n']:>6}{s['median_ppsf']:>9.0f}{s['median_price']:>14,}{(s['median_sale_to_list'] or 0):>11.1%}")
     print(f"{'ALL':<24}{o['n']:>6}{o['median_ppsf']:>9.0f}{o['median_price']:>14,}{(o['median_sale_to_list'] or 0):>11.1%}")
-    print("\n-> data/comps.json, data/comps_sold.jsonl")
+    print(f"\n-> {COMPS_JSON.name}, {COMPS_ROWS.name} (in data/)")
 
 
 if __name__ == "__main__":

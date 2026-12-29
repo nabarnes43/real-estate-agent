@@ -48,6 +48,16 @@ def search_query(track: "Track") -> list[dict]:
     return q
 
 
+def sold_query(track: "Track") -> list[dict]:
+    """The sold-listings search for price comps: the same buy box as the live search (property type, price cap, beds/baths),
+    so a house is compared with houses like the ones it competes with, and nothing is inherited from a saved search."""
+    q = [dict(x, values=["SOLD"]) if x["type"] == "LISTING_TYPE" else x for x in search_query(track)]
+    q = [x for x in q if x["fieldName"] not in ("property.City", "property.PostalCity")]
+    if not any(x["type"] == "PROPERTY_TYPE" for x in q):   # houses: the portal's own "House" type
+        q.append({"fieldName": "", "type": "PROPERTY_TYPE", "values": ["House"]})
+    return q
+
+
 _current = TRACKS["single"]
 
 

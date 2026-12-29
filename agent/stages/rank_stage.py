@@ -174,10 +174,10 @@ def main() -> None:
     args = ap.parse_args()
     track = tracks.select(args.track)
 
-    comps_file = DATA_DIR / "comps.json"
-    comps = json.loads(comps_file.read_text()) if comps_file.exists() and track.name == "single" else None
-    if not comps and track.name == "single":
-        print("note: no data/comps.json yet; run `uv run comps` for price-vs-area labels.\n")
+    comps_file = DATA_DIR / f"{track.prefix}comps.json"
+    comps = json.loads(comps_file.read_text()) if comps_file.exists() else None
+    if not comps:
+        print(f"note: no {comps_file.name} yet; run `uv run comps --track {track.name}` for price-vs-area labels."+chr(10))
 
     a = Assumptions()
     listings = [l for l in read_stage(IN_STAGE) if l.extra["filter"]["passed"]]

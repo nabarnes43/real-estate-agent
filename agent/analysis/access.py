@@ -6,9 +6,10 @@ closest stations by straight line; the nearest of those by driving distance is r
 cached in data/route_cache.json, so re-runs are free. MARTA stations come from OpenStreetMap
 (agent/data/marta_stations.json, downloaded once). OSRM times are free-flow estimates, not rush hour.
 
-Rush hour: with a TomTom key (TOMTOM_API_KEY in .env; free tier, no card) the drive HOME from Ponce City Market is also
-asked for a typical weekday 5 PM departure. TomTom's Routing API uses the typical road speeds for that day of week and
-time of day when departAt is in the future (docs.tomtom.com, Calculate Route). Cached forever per house.
+Rush hour: with a Google Maps key (GOOGLE_MAPS_API_KEY in .env, Routes API enabled) the drive HOME from Ponce City
+Market is also asked for a typical weekday 5 PM departure (Routes API computeRoutes, TRAFFIC_AWARE_OPTIMAL with a future
+departureTime: Google predicts the duration from historical traffic; developers.google.com/maps/documentation/routes).
+Cached forever per house.
 """
 from __future__ import annotations
 
@@ -57,34 +58,47 @@ def _miles(lat1, lon1, lat2, lon2) -> float:
     return math.hypot((lat2 - lat1) * 69.0, (lon2 - lon1) * 69.17 * k)
 
 
-TOMTOM = "https://api.tomtom.com/routing/1/calculateRoute/{o}:{d}/json"
-RUSH_HOUR = "17:00:00"
+ROUTES = "https://routes.googleapis.com/directions/v2:computeRoutes"
+RUSH_HOUR = 17   # 5 PM, Atlanta time
 
 
-def _rush_day() -> str:
-    """A typical weekday at least three days ahead (Wednesday): a future date makes TomTom use typical speeds, not live ones."""
+def _eastern_offset_hours(d: date) -> int:
+    """-4 during US daylight time (second Sunday of March to first Sunday of November), else -5."""
+    def nth_sunday(year, month, n):
+        first = date(year, month, 1)
+        return first + timedelta(days=(6 - first.weekday()) % 7 + 7 * (n - 1))
+    return -4 if nth_sunday(d.year, 3, 2) <= d < nth_sunday(d.year, 11, 1) else -5
+
+
+def _rush_departure() -> str:
+    """5 PM Atlanta time on a typical weekday (the first Wednesday at least three days ahead), as a UTC timestamp."""
     d = date.today() + timedelta(days=3)
     while d.weekday() != 2:
         d += timedelta(days=1)
-    return d.isoformat()
+    hour_utc = RUSH_HOUR - _eastern_offset_hours(d)
+    return f"{d.isoformat()}T{hour_utc:02d}:00:00Z"
 
 
 def rush_home(lat: float, lon: float) -> dict | None:
     """Driving home from Ponce City Market at 5 PM on a typical weekday: {"mi", "min", "free_min"}. None without a key or on failure."""
-    key = env("TOMTOM_API_KEY")
+    key = env("GOOGLE_MAPS_API_KEY")
     if not key:
         return None
-    q = urllib.parse.urlencode({"key": key, "departAt": f"{_rush_day()}T{RUSH_HOUR}", "traffic": "true", "travelMode": "car",
-                                "routeType": "fastest", "computeTravelTimeFor": "all"})
-    url = TOMTOM.format(o=f"{PCM[0]},{PCM[1]}", d=f"{lat},{lon}") + "?" + q
+    pt = lambda la, lo: {"location": {"latLng": {"latitude": la, "longitude": lo}}}
+    body = {"origin": pt(*PCM), "destination": pt(lat, lon), "travelMode": "DRIVE",
+            "routingPreference": "TRAFFIC_AWARE_OPTIMAL", "departureTime": _rush_departure()}
+    headers = {"Content-Type": "application/json", "X-Goog-Api-Key": key,
+               "X-Goog-FieldMask": "routes.duration,routes.staticDuration,routes.distanceMeters"}
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=_headers()), timeout=60) as r:
-            s = json.load(r)["routes"][0]["summary"]
+        req = urllib.request.Request(ROUTES, data=json.dumps(body).encode(), headers=headers)
+        with urllib.request.urlopen(req, timeout=60) as r:
+            rt = json.load(r)["routes"][0]
     except Exception as e:
-        print(f"TomTom rush-hour lookup failed: {e}")
+        print(f"Google Routes rush-hour lookup failed: {e}")
         return None
-    free = s.get("noTrafficTravelTimeInSeconds")
-    return {"mi": round(s["lengthInMeters"] / 1609.34, 1), "min": round(s["travelTimeInSeconds"] / 60),
+    secs = lambda v: float(v.rstrip("s")) if v else None
+    free = secs(rt.get("staticDuration"))
+    return {"mi": round(rt["distanceMeters"] / 1609.34, 1), "min": round(secs(rt["duration"]) / 60),
             "free_min": round(free / 60) if free else None}
 
 

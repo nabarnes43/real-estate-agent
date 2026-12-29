@@ -42,6 +42,8 @@ def _cells(l) -> dict:
         "yb": _year(pr.get("year_built") or l.extra.get("detail", {}).get("year_built")),
         "dom": str(l.days_on_market) if l.days_on_market is not None else "-",
         "cut": _cut(l),
+        "sold": _sold(pr),
+        "soldtip": _soldtip(pr),
         "vs": f"{pva['verdict']} {pva['diff']:+.0%} (${pva['ppsf']:,.0f}/sf vs ${pva['area_ppsf']:,.0f}, {pva['basis']}, {pva['n']} sales)" if pva else "-",
     }
     if not ok:
@@ -92,6 +94,19 @@ def _crime(c) -> str:
         return "-"
     x = lambda v: f" ({v:.1f}x)" if v is not None else ""
     return f"person {c['person']}{x(c.get('person_x'))}, property {c['property']}{x(c.get('property_x'))}"
+
+
+def _sold(pr) -> str:
+    """The county's last recorded sale that had a price: '$135,000 (2009)'. Deeds without a price (family transfers, affidavits) are skipped."""
+    for h in pr.get("sale_history") or []:
+        if h.get("price"):
+            return f"${h['price']:,.0f} ({h['date'][:4]})"
+    return "-"
+
+
+def _soldtip(pr) -> str:
+    hist = pr.get("sale_history") or []
+    return "; ".join(f"{h['date']} {h['deed'].title()}" + (f" ${h['price']:,.0f}" if h.get("price") else "") for h in hist[:8]) or "no county sale history"
 
 
 def _cut(l) -> str:
@@ -162,7 +177,7 @@ def explain(rows=None) -> list[str]:
 
 def markdown(rows, notes: list[str]) -> str:
     notes = notes + explain(rows)
-    head = ("| # | Address | Neighborhood | Price | Units | Bd/Ba/Sqft | Built | Days listed | Price cut | vs area | Rent (range) | IRR | Yr1 CF | House cost/mo (alone) | vs whole apartment | You pay/mo (with roommate) | vs your rent now | B/E yr | B/E CF "
+    head = ("| # | Address | Neighborhood | Price | Units | Bd/Ba/Sqft | Built | Days listed | Price cut | Last sale (county) | vs area | Rent (range) | IRR | Yr1 CF | House cost/mo (alone) | vs whole apartment | You pay/mo (with roommate) | vs your rent now | B/E yr | B/E CF "
             "| Home from Ponce City Market (5 PM drive) | MARTA (drive) | Crime (0.5 mi, 12 mo) | Cash in | Tax | Ins | Works at | Flags |")
     lines = [head, "|" + "---|" * (head.count("|") - 1)]
     for i, l in enumerate(rows, 1):
@@ -171,9 +186,9 @@ def markdown(rows, notes: list[str]) -> str:
         fl = "<br>".join([f"! {x}" for x in flags] + [f"+ {x}" for x in sigs])
         a = f"[{c['addr']}]({link(l)})" if link(l) else c["addr"]
         if "note" in c:
-            lines.append(f"| - | {a} | {c['hood']} | {c['price']} | {c['units']} | {c['bbs']} | {c['yb']} | {c['dom']} | {c['cut']} | {c['vs']} | {c['note']} ||||||||||||||{fl} |")
+            lines.append(f"| - | {a} | {c['hood']} | {c['price']} | {c['units']} | {c['bbs']} | {c['yb']} | {c['dom']} | {c['cut']} | {c['sold']} | {c['vs']} | {c['note']} ||||||||||||||{fl} |")
             continue
-        lines.append(f"| {i} | {a} | {c['hood']} | {c['price']} | {c['units']} | {c['bbs']} | {c['yb']} | {c['dom']}{' NEW' if _new(l) else ''} | {c['cut']} | {c['vs']} | "
+        lines.append(f"| {i} | {a} | {c['hood']} | {c['price']} | {c['units']} | {c['bbs']} | {c['yb']} | {c['dom']}{' NEW' if _new(l) else ''} | {c['cut']} | {c['sold']} | {c['vs']} | "
                      f"{c['rent']} {c['range']} | {c['irr']} | {c['cf1']} | {c['full']} | {c['vsapt']} | {c['mine']} | {c['vsnow']} | {c['be']} | {c['becf']} | {c['pcm']} | {c['marta']} | {c['crime']} | {c['cash']} | "
                      f"{c['tax']} | {c['ins']} | {c['works']} | {fl} |")
     return "\n".join(lines) + "\n\n" + "\n".join(n.strip("\n") + "  " for n in notes) + "\n"
@@ -220,9 +235,9 @@ if(nx!==null&&ny!==null)c=nx-ny;else c=x.localeCompare(y);return dir[i]?c:-c});r
 
 def _table(rows, meta: list[dict] | None, prefix: str = "") -> str:
     """One ranking as a table. `meta` (a dict per row: track, first) adds the Track and First tracked columns."""
-    th = (["Track", "First tracked"] if meta else []) + ["#", "Address", "Price", "Units", "Bd / Ba / Sqft", "Built", "Days listed", "Price cut", "vs area", "Rent", "Rent range", "IRR", "Yr1 CF",
+    th = (["Track", "First tracked"] if meta else []) + ["#", "Address", "Price", "Units", "Bd / Ba / Sqft", "Built", "Days listed", "Price cut", "Last sale (county)", "vs area", "Rent", "Rent range", "IRR", "Yr1 CF",
           "House cost/mo (alone)", "vs whole apartment", "You pay/mo (with roommate)", "vs your rent now", "B/E yr", "B/E CF", "Home from Ponce City Market (5 PM drive)", "MARTA (drive)", "Crime (0.5 mi, 12 mo)", "Cash in", "Tax", "Ins", "Works at", "Flags"]
-    left = {"Address", "vs area", "Works at", "Flags", "Bd / Ba / Sqft", "Rent range", "Units", "Track", "First tracked", "Price cut", "Crime (0.5 mi, 12 mo)"}
+    left = {"Address", "vs area", "Works at", "Flags", "Bd / Ba / Sqft", "Rent range", "Units", "Track", "First tracked", "Price cut", "Last sale (county)", "Crime (0.5 mi, 12 mo)"}
     head = "".join(f'<th class="{"l" if h in left else ""}">{escape(h)}</th>' for h in th)
     body = []
     for i, l in enumerate(rows, 1):
@@ -237,7 +252,7 @@ def _table(rows, meta: list[dict] | None, prefix: str = "") -> str:
             + f'<br><span class="mute">{escape(c["hood"])}</span>'
         if "note" in c:
             body.append(f'<tr{tr}>{lead}<td>-</td><td class="l wrapc">{addr}</td><td>{c["price"]}</td><td class="l">{escape(c["units"])}</td><td class="l">{escape(c["bbs"])}</td>'
-                        f'<td>{c["yb"]}</td><td>{c["dom"]}</td><td class="l">{escape(c["cut"])}</td><td class="l wrapc">{escape(c["vs"])}</td>'
+                        f'<td>{c["yb"]}</td><td>{c["dom"]}</td><td class="l">{escape(c["cut"])}</td><td class="l">{escape(c["sold"])}</td><td class="l wrapc">{escape(c["vs"])}</td>'
                         f'<td colspan="17" class="l mute">{escape(c["note"])}</td><td class="l wrapc">{fl}</td></tr>')
             continue
         r = l.extra["rank"]
@@ -246,7 +261,7 @@ def _table(rows, meta: list[dict] | None, prefix: str = "") -> str:
         sign = lambda v: "good" if v.startswith("+") else "bad" if v.startswith("-") else ""
         body.append(
             f'<tr{tr} class="{"hit" if r["meets_target"] else ""}">{lead}<td>{prefix}{i}</td><td class="l wrapc">{addr}</td><td>{c["price"]}</td>'
-            f'<td class="l">{escape(c["units"])}</td><td class="l">{escape(c["bbs"])}</td><td>{c["yb"]}</td><td>{_dom_cell(l, c)}</td><td class="l {"good" if c["cut"] != "-" else ""}">{escape(c["cut"])}</td><td class="l wrapc">{escape(c["vs"])}</td>'
+            f'<td class="l">{escape(c["units"])}</td><td class="l">{escape(c["bbs"])}</td><td>{c["yb"]}</td><td>{_dom_cell(l, c)}</td><td class="l {"good" if c["cut"] != "-" else ""}">{escape(c["cut"])}</td><td class="l" title="{escape(c["soldtip"])}">{escape(c["sold"])}</td><td class="l wrapc">{escape(c["vs"])}</td>'
             f'<td>{c["rent"]}</td><td class="l">{escape(c["range"])}</td><td class="irr {irr_cls}">{c["irr"]}</td>'
             f'<td class="{cf_cls(r["year1_cash_flow"])}">{c["cf1"]}</td><td>{c["full"]}</td><td class="{sign(c["vsapt"])}">{c["vsapt"]}</td>'
             f'<td title="{escape(c["tip"])}">{c["mine"]}</td><td class="{sign(c["vsnow"])}">{c["vsnow"]}</td><td>{c["be"]}</td>'
