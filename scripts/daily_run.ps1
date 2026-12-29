@@ -28,6 +28,13 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
+# Area comps (median sold $/sqft by neighborhood) change slowly: refresh them weekly, about a minute.
+$compsFile = Join-Path $repo "data/comps.json"
+if (-not (Test-Path $compsFile) -or ((Get-Date) - (Get-Item $compsFile).LastWriteTime).TotalDays -gt 7) {
+    Log "refreshing area comps"
+    uv run comps 2>&1 | Tee-Object -FilePath $log -Append | Out-Null
+}
+
 foreach ($t in "single", "multi") {
     Log "track $t"
     uv run listings --track $t --limit 800 2>&1 | Tee-Object -FilePath $log -Append | Out-Null
@@ -43,10 +50,14 @@ Log $verdict
 if ($NoEmail -or $verdict -notmatch "SEND") { Log "done (no email)"; exit 0 }
 
 $subject = Get-Content (Join-Path $repo "data\digest.txt") -Raw
+$pageFile = (Join-Path $repo "data/all.html").Replace([char]92, [char]47)
+$pageHash = (Get-FileHash $pageFile -Algorithm SHA256).Hash.ToLower()
+$pageName = "houses-$(Get-Date -Format yyyy-MM-dd).html"
 $prompt = @"
 Reply with one line.
-Read data/digest.html in $repo. Send it as an HTML email (HTML body, not plain text) to $Email with the Gmail send_message tool. Subject exactly: $subject
-End your reply with the single word SENT only if the email was sent.
+Read data/digest.html in $repo. Send it with the Gmail send_message tool to $Email as an HTML email (htmlBody, not plain text). Subject exactly: $subject
+Attach the full ranking page so it opens in Chrome: attachments = one item with filename "$pageName", mimeType "text/html", and content set to the file reference sha256:${pageHash}:${pageFile} (the app fills in the file's content; do not type base64).
+End your reply with the single word SENT only if the email was sent with the attachment.
 "@
 $out = Send-Claude $prompt "mcp__claude_ai_Gmail__send_message Read"
 if ($out -match "SENT") { uv run digest --mark-sent 2>&1 | Tee-Object -FilePath $log -Append | Out-Null; Log "emailed, marked sent" }

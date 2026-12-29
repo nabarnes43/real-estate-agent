@@ -19,3 +19,16 @@ LOGGED_IN_MARKER = "My Properties"
 
 # Pipeline stage files (data/<stage>.jsonl). Git-ignored: MLS data stays private.
 DATA_DIR = ROOT / "data"
+
+
+def env(name: str) -> str | None:
+    """A setting from the environment or the git-ignored .env file (keys never go in code)."""
+    import os
+    if os.environ.get(name):
+        return os.environ[name]
+    f = ROOT / ".env"
+    if f.exists():
+        for line in f.read_text().splitlines():
+            if line.startswith(f"{name}="):
+                return line.split("=", 1)[1].strip()
+    return None

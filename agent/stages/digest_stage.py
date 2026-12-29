@@ -18,7 +18,6 @@ from agent.pipeline import DATA_DIR
 from agent.stages.rank_stage import sort_key
 from agent.stages.report_stage import LEDGER, in_zone, load_all
 
-PAGE = "https://claude.ai/artifact/EMs5Rknd9sSnR6RtLEeTGs"   # the private page with the table and the map. Headless runs have no Artifact tool, so it is refreshed by hand
 FONT = "font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif"
 
 
@@ -42,10 +41,11 @@ def _card(n: int, label: str, l, why: str) -> str:
         stats = (f'<div style="font-size:14px;line-height:1.6">IRR <b style="color:{good}">{c["irr"]}</b>'
                  f' &nbsp;|&nbsp; You pay <b>{c["mine"]}</b>/mo (<span style="color:{"#1d7a46" if cheaper else "#b3362d"}">{escape(c["vsnow"])} vs now</span>)'
                  f' &nbsp;|&nbsp; Break-even year <b>{c["be"]}</b>'
-                 f' &nbsp;|&nbsp; {escape(c["pcm"])} to Ponce City Market</div>')
+                 f' &nbsp;|&nbsp; Home from Ponce City Market: {escape(c["pcm"])}</div>')
+    area_line = (f'<div style="font-size:12px;color:#6a7283;margin-top:2px">vs area: {escape(c["vs"])}</div>' if c.get("vs", "-") != "-" else "")
     flags = "".join(f'<div style="font-size:12px;color:#b3362d">! {escape(x)}</div>' for x in l.extra["filter"]["flags"])
     sigs = "".join(f'<div style="font-size:12px;color:#1d7a46">+ {escape(x)}</div>' for x in l.extra["filter"].get("signals", []))
-    return (f'<tr><td style="padding:12px 0;border-bottom:1px solid #e1ddd2;{FONT};color:#1d2330">{top}{stats}{flags}{sigs}</td></tr>')
+    return (f'<tr><td style="padding:12px 0;border-bottom:1px solid #e1ddd2;{FONT};color:#1d2330">{top}{stats}{area_line}{flags}{sigs}</td></tr>')
 
 
 def _section(title: str, cards: list[str]) -> str:
@@ -82,7 +82,7 @@ def main() -> None:
 
     pr = load_profile()
     head = (f'<tr><td style="{FONT};font-size:14px;color:#1d2330;padding-bottom:4px">{len(pairs)} listings tracked in your zone. '
-            f'<a href="{PAGE}" style="color:#1f5e8c">Open the full ranking and map</a> (refreshed by hand, so it can lag). '
+            f'The full ranking and map are attached: open the .html file in Chrome. '
             f'Target: IRR above {analyze.TARGET_IRR:.1%}, break-even by year {analyze.TARGET_BREAKEVEN_YEAR}.</td></tr>')
     body = [head]
     if drops:

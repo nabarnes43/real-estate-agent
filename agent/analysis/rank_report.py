@@ -56,7 +56,7 @@ def _cells(l) -> dict:
         "full": money(r["live_in"]["house_cost"]) if r.get("live_in") else "-",
         "vsapt": (f"{r['live_in']['vs_apartment']:+,}" if r.get("live_in", {}).get("vs_apartment") is not None else "-"),
         "crime": _crime(r.get("crime")),
-        "pcm": (f"{r['access']['pcm_mi']:g} mi / {r['access']['pcm_min']} min" if r.get("access") else "-"),
+        "pcm": _pcm(r.get("access")),
         "marta": (f"{r['access']['marta']} {r['access']['marta_mi']:g} mi / {r['access']['marta_min']} min" if r.get("access") else "-"),
         "mine": money(r["live_in"]["your_cost"]) if r.get("live_in") else "-",
         "tip": (f"house ${r['live_in']['house_cost']:,} - other units ${r['live_in']['from_other_units']:,}"
@@ -74,6 +74,16 @@ def _cells(l) -> dict:
                                           f"rent >= ${r['min_rent']:,.0f}" if r["min_rent"] else "") if x) or "-"),
     })
     return out
+
+
+def _pcm(a) -> str:
+    """Home from Ponce City Market. With a traffic key: the 5 PM weekday drive; without: free-flow, and it says so."""
+    if not a:
+        return "-"
+    if a.get("rush"):
+        z = a["rush"]
+        return f"{z['mi']:g} mi / {z['min']} min at 5 PM" + (f" ({z['free_min']} without traffic)" if z.get("free_min") else "")
+    return f"{a['pcm_mi']:g} mi / {a['pcm_min']} min (no traffic)"
 
 
 def _crime(c) -> str:
@@ -153,7 +163,7 @@ def explain(rows=None) -> list[str]:
 def markdown(rows, notes: list[str]) -> str:
     notes = notes + explain(rows)
     head = ("| # | Address | Neighborhood | Price | Units | Bd/Ba/Sqft | Built | Days listed | Price cut | vs area | Rent (range) | IRR | Yr1 CF | House cost/mo (alone) | vs whole apartment | You pay/mo (with roommate) | vs your rent now | B/E yr | B/E CF "
-            "| Ponce City Market (drive) | MARTA (drive) | Crime (0.5 mi, 12 mo) | Cash in | Tax | Ins | Works at | Flags |")
+            "| Home from Ponce City Market (5 PM drive) | MARTA (drive) | Crime (0.5 mi, 12 mo) | Cash in | Tax | Ins | Works at | Flags |")
     lines = [head, "|" + "---|" * (head.count("|") - 1)]
     for i, l in enumerate(rows, 1):
         c = _cells(l)
@@ -211,7 +221,7 @@ if(nx!==null&&ny!==null)c=nx-ny;else c=x.localeCompare(y);return dir[i]?c:-c});r
 def _table(rows, meta: list[dict] | None, prefix: str = "") -> str:
     """One ranking as a table. `meta` (a dict per row: track, first) adds the Track and First tracked columns."""
     th = (["Track", "First tracked"] if meta else []) + ["#", "Address", "Price", "Units", "Bd / Ba / Sqft", "Built", "Days listed", "Price cut", "vs area", "Rent", "Rent range", "IRR", "Yr1 CF",
-          "House cost/mo (alone)", "vs whole apartment", "You pay/mo (with roommate)", "vs your rent now", "B/E yr", "B/E CF", "Ponce City Market (drive)", "MARTA (drive)", "Crime (0.5 mi, 12 mo)", "Cash in", "Tax", "Ins", "Works at", "Flags"]
+          "House cost/mo (alone)", "vs whole apartment", "You pay/mo (with roommate)", "vs your rent now", "B/E yr", "B/E CF", "Home from Ponce City Market (5 PM drive)", "MARTA (drive)", "Crime (0.5 mi, 12 mo)", "Cash in", "Tax", "Ins", "Works at", "Flags"]
     left = {"Address", "vs area", "Works at", "Flags", "Bd / Ba / Sqft", "Rent range", "Units", "Track", "First tracked", "Price cut", "Crime (0.5 mi, 12 mo)"}
     head = "".join(f'<th class="{"l" if h in left else ""}">{escape(h)}</th>' for h in th)
     body = []
