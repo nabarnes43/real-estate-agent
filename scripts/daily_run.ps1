@@ -9,7 +9,6 @@ $log = Join-Path $logDir ("daily-" + (Get-Date -Format "yyyy-MM-dd") + ".log")
 function Log($m) { "$(Get-Date -Format 'HH:mm:ss') $m" | Tee-Object -FilePath $log -Append }
 
 $RentCastCallsPerTrack = 8   # new RentCast calls allowed per track per day; cached estimates are free
-$ArtifactAll = "https://claude.ai/artifact/EMs5Rknd9sSnR6RtLEeTGs"
 
 function Send-Claude($prompt, $tools) {
     $out = & claude -p $prompt --model claude-sonnet-5-5 --allowedTools $tools 2>&1 | Out-String
@@ -45,11 +44,10 @@ if ($NoEmail -or $verdict -notmatch "SEND") { Log "done (no email)"; exit 0 }
 
 $subject = Get-Content (Join-Path $repo "data\digest.txt") -Raw
 $prompt = @"
-Do these in order, then reply with one line.
-1. Read data/digest.html in $repo. Send it as an HTML email (HTML body, not plain text) to $Email with the Gmail send_message tool. Subject exactly: $subject
-2. Refresh one private artifact: first Artifact action read on $ArtifactAll, then Artifact publish with url $ArtifactAll and file_path $repo\data\artifact_all.html. Omit icon and description. If the publish fails, say so but still finish.
+Reply with one line.
+Read data/digest.html in $repo. Send it as an HTML email (HTML body, not plain text) to $Email with the Gmail send_message tool. Subject exactly: $subject
 End your reply with the single word SENT only if the email was sent.
 "@
-$out = Send-Claude $prompt "mcp__claude_ai_Gmail__send_message Artifact Read"
+$out = Send-Claude $prompt "mcp__claude_ai_Gmail__send_message Read"
 if ($out -match "SENT") { uv run digest --mark-sent 2>&1 | Tee-Object -FilePath $log -Append | Out-Null; Log "emailed, marked sent" }
 else { Log "email NOT confirmed; listings stay new for the next run" }

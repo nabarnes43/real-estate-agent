@@ -18,7 +18,7 @@ from agent.pipeline import DATA_DIR
 from agent.stages.rank_stage import sort_key
 from agent.stages.report_stage import LEDGER, in_zone, load_all
 
-PAGE = "https://claude.ai/artifact/EMs5Rknd9sSnR6RtLEeTGs"   # the private page with the table and the map (republished by scripts/daily_run.ps1)
+PAGE = "https://claude.ai/artifact/EMs5Rknd9sSnR6RtLEeTGs"   # the private page with the table and the map. Headless runs have no Artifact tool, so it is refreshed by hand
 FONT = "font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif"
 
 
@@ -82,7 +82,7 @@ def main() -> None:
 
     pr = load_profile()
     head = (f'<tr><td style="{FONT};font-size:14px;color:#1d2330;padding-bottom:4px">{len(pairs)} listings tracked in your zone. '
-            f'<a href="{PAGE}" style="color:#1f5e8c">Open the full ranking and map</a>. '
+            f'<a href="{PAGE}" style="color:#1f5e8c">Open the full ranking and map</a> (refreshed by hand, so it can lag). '
             f'Target: IRR above {analyze.TARGET_IRR:.1%}, break-even by year {analyze.TARGET_BREAKEVEN_YEAR}.</td></tr>')
     body = [head]
     if drops:
