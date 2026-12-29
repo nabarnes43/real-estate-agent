@@ -18,6 +18,7 @@ import json
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timezone
 
+from agent import tracks
 from agent.config import DATA_DIR
 
 
@@ -72,7 +73,7 @@ def now_iso() -> str:
 
 
 def stage_path(stage: str):
-    return DATA_DIR / f"{stage}.jsonl"
+    return DATA_DIR / f"{tracks.prefix()}{stage}.jsonl"
 
 
 def write_stage(stage: str, listings: list[Listing]) -> None:

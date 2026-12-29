@@ -1,0 +1,58 @@
+# Where to search. Edit this file, then run `uv run areas` to re-check the names
+# and rebuild the map (data/areas_map.html).
+#
+# [Heading] starts a zone. One neighborhood per line. Move a line between zones,
+# add one, or delete one. Spelling doesn't have to be exact: `uv run areas`
+# matches names to the City of Atlanta's official neighborhood list (and the
+# City of Decatur), and tells you about any line it could not match.
+# Lines starting with # are ignored.
+
+# West edge: I-85 keeps the search on the east side of I-85 (the Downtown Connector, then the
+# leg southwest toward the airport). Delete this line to search both sides of it.
+West edge: I-85
+
+[Southside]
+South Atlanta
+The Villages at Carver
+Joyland
+High Point
+Chosewood Park
+Lakewood Heights
+Benteen Park
+Ormewood Park
+State Facility
+Boulevard Heights
+Woodland Hills
+East Atlanta
+Custer/McDonough/Guice
+Betmar LaVilla
+Amal Heights
+Capitol View Manor
+
+[Intown South]
+Summerhill
+Peoplestown
+Capitol Gateway
+Grant Park
+Oakland
+Sweet Auburn
+
+[Intown East]
+Old Fourth Ward
+Poncey-Highland
+Inman Park
+Reynoldstown
+Cabbagetown
+Edgewood
+Kirkwood
+Candler Park
+Virginia-Highland
+Lake Claire
+Atkins Park
+East Lake
+The Villages at East Lake
+
+[Decatur]
+City of Decatur
+Druid Hills
+Druid Hills (DeKalb)

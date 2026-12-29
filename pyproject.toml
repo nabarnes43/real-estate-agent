@@ -14,6 +14,18 @@ check = "agent.sources.onehome_check:main"
 listings = "agent.sources.onehome_listings:main"
 fields = "agent.tools.onehome_fields:main"
 gen-models = "agent.tools.gen_models:main"
+verify-underwrite = "agent.tools.verify_underwrite:main"
+details = "agent.sources.onehome_details:main"
+filter = "agent.stages.filter_stage:main"
+comps = "agent.sources.onehome_comps:main"
+rank = "agent.stages.rank_stage:main"
+areas = "agent.areas:main"
+rules = "agent.rules:main"
+report = "agent.stages.report_stage:main"
+digest = "agent.stages.digest_stage:main"
+skip = "agent.excluded:main"
+airbnb-comps = "agent.tools.airbnb_comps:main"
+sync-searches = "agent.tools.sync_searches:main"
 
 [build-system]
 requires = ["hatchling"]
